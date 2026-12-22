@@ -1,0 +1,73 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Precision Sport Simulator</title>
+<meta name="claude:search" content="Jogo 3D de tiro esportivo de precisão. Você mira com luneta em alvos a 100, 200 e 300 m, compensando vento e distância.">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000;font:600 14px sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+#info{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top,0px));color:#fff;text-shadow:0 0 4px #000,0 0 2px #000;white-space:pre-line;pointer-events:none}
+#bts{position:absolute;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:90px 90px;gap:8px}
+button{height:48px;border:0;border-radius:12px;background:#000a;color:#fff;font:inherit;touch-action:none}#fogo{grid-column:span 2;background:#d9531e}</style></head><body>
+<canvas id="c3"></canvas><canvas id="c2"></canvas><div id="info"></div>
+<div id="bts"><button id="alvo">ALVO</button><button id="ajuda">AJUDA</button><button id="mira">MIRA</button><button id="ar">SEGURAR AR</button><button id="fogo">ATIRAR</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=THREE,R=(a,b)=>a+Math.random()*(b-a);
+const D=[100,200,300],X=[-7,1,13];
+const ren=new T.WebGLRenderer({canvas:$('c3'),antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+const cena=new T.Scene();cena.background=new T.Color(0x8cbdf2);
+const cam=new T.PerspectiveCamera(40,1,.05,2000);cam.position.y=1.5;cam.rotation.order='YXZ';cena.add(cam);
+const mats={},mat=c=>mats[c]||(mats[c]=new T.MeshBasicMaterial({color:c}));
+function add(g,c,x,y,z,pai=cena){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);pai.add(m);return m}
+const caixa=(w,h,d,c,x,y,z,p)=>add(new T.BoxGeometry(w,h,d),c,x,y,z,p);
+const cil=(a,b,h,c,x,y,z,p)=>add(new T.CylinderGeometry(a,b,h,16),c,x,y,z,p);
+caixa(400,.1,1200,0x5c8f2e,0,-.06,-500);
+for(let i=-6;i<=6;i++)caixa(1.5,.01,450,0x6b9e33,i*3,0,-225);
+for(let i=0;i<260;i++){const x=R(24,55)*(i%2?1:-1),z=-R(20,420),a=R(5,11);cil(.15,.25,3,0x59401f,x,1.5,z);cil(0,R(1.5,3),a,[0x145214,0x1d661d,0x27701f][i%3],x,2+a/2,z)}
+for(let i=0;i<300;i++)cil(0,.4,R(.4,1.2),0x4d801f,R(14,24)*(i%2?1:-1),.3,-R(8,350));
+caixa(120,7,3,0x735933,0,0,-360);
+const bands=[];
+D.forEach((d,i)=>{const x=X[i];
+for(let k=0;k<5;k++){const r=.5-k*.1;cil(r,r,.01,k==4?0xdd2222:k%2?0x111111:0xffffff,x,1.5,-d+k*.02).rotation.x=Math.PI/2}
+caixa(.08,1.5,.08,0x4d331a,x,.75,-d-.06);
+for(const s of[-1,1]){const px=x+s*Math.max(.85,d*.006);caixa(.04,2.4,.04,0xffffff,px,1.2,-d);
+const e=new T.Group();e.position.set(px,2.4,-d);cena.add(e);caixa(.35,.16,.02,0xff4500,0,0,0,e);bands.push(e)}});
+const rifle=new T.Group();rifle.rotation.y=.1;cam.add(rifle);
+const rc=(w,h,d,c,x,y,z)=>caixa(w,h,d,c,x,y,z,rifle),tb=(r,l,c,x,y,z)=>cil(r,r,l,c,x,y,z,rifle).rotation.x=Math.PI/2;
+rc(.05,.09,.22,0x6b5a38,.06,-.18,-.5);rc(.05,.06,.34,0x998052,.05,-.15,-.76);rc(.025,.09,.06,0x1f1f1f,.05,-.22,-.72);
+tb(.012,.55,0x404045,.045,-.13,-1.18);tb(.018,.08,0x1f1f1f,.045,-.13,-1.48);tb(.022,.24,0x1f1f1f,.048,-.085,-.76);tb(.031,.07,0x404045,.048,-.085,-.91);
+rc(.012,.14,.012,0x1f1f1f,.01,-.21,-.98);rc(.012,.14,.012,0x1f1f1f,.09,-.21,-.98);
+let W,H,sel=0,total=0,tiros=0,luneta=false,ajuda=true,ar=false,voando=false,base=2,vento=2,yaw=Math.atan2(7,100),pitch=0,coice=0,msg='Toque em MIRA',audio;
+const g=$('c2').getContext('2d');
+function tam(){W=innerWidth;H=innerHeight;ren.setSize(W,H,false);$('c2').width=W;$('c2').height=H;cam.aspect=W/H;cam.updateProjectionMatrix()}
+addEventListener('resize',tam);tam();
+function usar(v){luneta=v;cam.fov=v?2.5:40;cam.updateProjectionMatrix();rifle.visible=!v;$('mira').textContent=v?'SAIR':'MIRA'}
+const desvio=d=>[vento*d*d*.0000015,-d*d*.00001];
+let ult=null;const c3=$('c2');
+c3.onpointerdown=e=>{ult=[e.pointerId,e.clientX,e.clientY];c3.setPointerCapture(e.pointerId)};
+c3.onpointermove=e=>{if(!ult||e.pointerId!=ult[0])return;const k=cam.fov*Math.PI/180/H*.6;yaw+=(ult[1]-e.clientX)*k;pitch+=(ult[2]-e.clientY)*k;ult=[e.pointerId,e.clientX,e.clientY]};
+c3.onpointerup=c3.onpointercancel=()=>ult=null;
+$('alvo').onclick=()=>{sel=(sel+1)%3;yaw=Math.atan2(-X[sel],D[sel]);pitch=0};
+$('ajuda').onclick=()=>ajuda=!ajuda;
+$('mira').onclick=()=>usar(!luneta);
+$('ar').onpointerdown=()=>ar=true;$('ar').onpointerup=$('ar').onpointercancel=$('ar').onpointerleave=()=>ar=false;
+function estampido(){audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();
+const b=audio.createBuffer(1,audio.sampleRate*.6,audio.sampleRate),a=b.getChannelData(0);
+for(let i=0;i<a.length;i++)a[i]=R(-.6,.6)*Math.exp(-i/audio.sampleRate*11);const s=audio.createBufferSource();s.buffer=b;s.connect(audio.destination);s.start()}
+$('fogo').onclick=()=>{if(voando)return;if(!luneta){msg='Abra a MIRA para atirar';return}
+voando=true;tiros++;estampido();const v=cam.getWorldDirection(new T.Vector3());let best;
+D.forEach((d,i)=>{const k=d/-v.z,[a,b]=desvio(d),x=v.x*k+a,y=1.5+v.y*k+b,e=Math.hypot(x-X[i],y-1.5);if(!best||e<best.e)best={e,x,y,d}});
+coice=.006;msg='Tiro no ar...';
+setTimeout(()=>{const p=Math.max(0,10-Math.floor(best.e/.05));total+=p;msg='Último tiro: '+p+' pontos';
+const f=cil(.06,.06,.02,0xffee00,best.x,best.y,-best.d+.15);f.rotation.x=Math.PI/2;setTimeout(()=>cena.remove(f),3000);base=R(-5,5);voando=false},best.d*2)};
+function quadro(ms){requestAnimationFrame(quadro);const t=ms/1000;
+vento=base+Math.sin(t*.8)*1.2+Math.sin(t*2.1)*.3;coice*=.9;
+const s=luneta&&!ar?.0006:0;cam.rotation.set(pitch+Math.sin(t*2.2)*s*.6+coice,yaw+Math.sin(t*1.1)*s,0);
+for(const e of bands){const l=Math.sign(vento);e.rotation.z=-l*(80-Math.min(Math.abs(vento),6)*12)*Math.PI/180;e.children[0].position.x=.18*l}
+ren.render(cena,cam);g.clearRect(0,0,W,H);const cx=W/2,cy=H/2,px=H*.5/Math.tan(cam.fov*Math.PI/360)*.001,d=D[sel];
+if(luneta){const r=Math.min(W,H)*.47;g.fillStyle='#000';g.beginPath();g.rect(0,0,W,H);g.moveTo(cx+r,cy);g.arc(cx,cy,r,0,Math.PI*2);g.fill('evenodd');
+g.strokeStyle='#000';g.lineWidth=1.5;g.beginPath();g.moveTo(cx-r,cy);g.lineTo(cx+r,cy);g.moveTo(cx,cy-r);g.lineTo(cx,cy+r);
+for(let i=1;i<8;i++){for(const l of[-1,1]){g.moveTo(cx+l*i*px,cy-6);g.lineTo(cx+l*i*px,cy+6)}g.moveTo(cx-9,cy+i*px);g.lineTo(cx+9,cy+i*px)}g.stroke();
+if(ajuda){const[a,b]=desvio(d);g.fillStyle='#0f0';g.beginPath();g.arc(cx+a/(d*.001)*px,cy-b/(d*.001)*px,4,0,7);g.fill()}}
+const lado=vento>0?'direita':'esquerda';
+$('info').textContent=`Total: ${total}  Tiros: ${tiros}\nAlvo: ${d} m\nVento: ${Math.abs(vento).toFixed(1)} m/s para a ${lado}\nAlvo ${(d*.01).toFixed(1)} marcas abaixo\ne ${(Math.abs(vento)*d*.0015).toFixed(1)} à ${lado}\n${msg}`}
+requestAnimationFrame(quadro);
+</script></body></html>
