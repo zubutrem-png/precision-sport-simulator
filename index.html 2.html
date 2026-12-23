@@ -1,0 +1,163 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Precision Sport Simulator</title>
+<meta name="claude:search" content="Jogo 3D de tiro esportivo de precisão. Você mira com luneta em alvos a 100, 200 e 300 m, compensando vento e distância.">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000;font:600 14px sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+#info{position:absolute;max-width:calc(100% - 125px);font-size:13px;left:12px;top:calc(12px + env(safe-area-inset-top,0px));color:#fff;text-shadow:0 0 4px #000,0 0 2px #000;white-space:pre-line;pointer-events:none}
+#bts{position:absolute;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:90px 90px;gap:8px}
+button{height:48px;border:0;border-radius:12px;background:#000a;color:#fff;font:inherit;touch-action:none}#fogo{grid-column:span 2;background:#d9531e}#bts{grid-template-columns:repeat(3,62px)!important}button{width:62px;height:62px!important;border-radius:50%!important;border:2px solid #fff9!important;background:#1c240caa!important;font-size:10px!important;padding:0}
+#fogo{grid-column:2/span 2!important;justify-self:end;width:84px;height:84px!important;background:#d9531ecc!important;font-size:13px!important}
+#joy{position:absolute;left:18px;bottom:calc(18px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:#0006;border:2px solid #fff9;touch-action:none}
+#joy i{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:#ddd9}
+@media(orientation:landscape){#info{font-size:11px!important}}#cred{position:absolute;left:50%;transform:translateX(-50%);top:2px;font-size:9px;color:#fffb;text-shadow:0 0 3px #000;pointer-events:none;white-space:nowrap}button{background:radial-gradient(#2a2f3acc,#0a0c10cc)!important;border:2px solid #ffffff88!important;box-shadow:0 0 8px #0008;font:700 8px sans-serif!important;text-shadow:0 1px 2px #000}
+button::before{display:block;font-size:22px;line-height:24px}#alvo::before{content:'◎'}#ajuda::before{content:'✚'}#zoom::before{content:'⊕'}#mira::before{content:'⌖'}#ferro::before{content:'⟳'}#ar::before{content:'≋'}#mag::before{content:'▮'}
+#fogo{width:96px!important;height:96px!important;background:radial-gradient(#d8362acc,#3a0806dd)!important;border:3px solid #ff6a55!important;box-shadow:0 0 18px #ff3b2a99;font-size:12px!important}#fogo::before{content:'⌖';font-size:46px;line-height:46px}
+#info{background:linear-gradient(90deg,#0009,#0000);padding:6px 24px 6px 8px;border-left:3px solid #ffb040}</style></head><body>
+<canvas id="c3"></canvas><canvas id="c2"></canvas><div id="info"></div><div id="cred">“FPS animations sniper rifle” by Cransh, CC BY 4.0</div>
+<div id="joy"><i></i></div><div id="bts"><button id="alvo">ALVO</button><button id="ajuda">AJUDA</button><button id="zoom">ZOOM</button><button id="mira">MIRA</button><button id="ferro">FERROLHO</button><button id="ar">SEGURAR AR</button><button id="mag">TROCAR MAG</button><button id="fogo">ATIRAR</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+const $=i=>document.getElementById(i),T=THREE,R=(a,b)=>a+Math.random()*(b-a);
+const D=[100,200,300],X=[-7,1,13];
+const ren=new T.WebGLRenderer({canvas:$('c3'),antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,3));ren.outputEncoding=T.sRGBEncoding;ren.physicallyCorrectLights=false;
+const cena=new T.Scene();cena.background=new T.Color(0x8cbdf2);
+const cam=new T.PerspectiveCamera(40,1,.05,2000);cam.position.y=1.5;cam.rotation.order='YXZ';cena.add(cam);
+const mats={},mat=c=>mats[c]||(mats[c]=new T.MeshBasicMaterial({color:c}));
+function add(g,c,x,y,z,pai=cena){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);pai.add(m);return m}
+const caixa=(w,h,d,c,x,y,z,p)=>add(new T.BoxGeometry(w,h,d),c,x,y,z,p);
+const cil=(a,b,h,c,x,y,z,p)=>add(new T.CylinderGeometry(a,b,h,16),c,x,y,z,p);
+function tex(n,f,rx=1,ry=1){const c=document.createElement('canvas');c.width=c.height=n;f(c.getContext('2d'),n);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;return t}
+const ruidoTex=(base,cores,qtd,w=2,h=2)=>(g,n)=>{g.fillStyle=base;g.fillRect(0,0,n,n);for(let i=0;i<qtd;i++){g.fillStyle=cores[i%cores.length];g.fillRect(R(0,n),R(0,n),R(1,w),R(1,h))}};
+const tm=(t,o)=>new T.MeshLambertMaterial(Object.assign({map:t},o));
+function obj(g,m,x,y,z){const o=new T.Mesh(g,m);o.position.set(x,y,z);cena.add(o);return o}
+const bx=(w,h,d,m,x,y,z)=>obj(new T.BoxGeometry(w,h,d),m,x,y,z);
+const ceu=tex(2048,(g,n)=>{const l=g.createLinearGradient(0,0,0,n*.52);[[0,'#1d2b55'],[.45,'#5a4a7c'],[.7,'#c25f5c'],[.86,'#f59a4a'],[1,'#ffd58a']].forEach(a=>l.addColorStop(...a));g.fillStyle=l;g.fillRect(0,0,n,n);
+const mancha=(x,y,rx,ry,c)=>{g.save();g.translate(x,y);g.scale(rx,ry);const q=g.createRadialGradient(0,0,0,0,0,1);q.addColorStop(0,c);q.addColorStop(1,c.replace(/[\d.]+\)$/,'0)'));g.fillStyle=q;g.fillRect(-1,-1,2,2);g.restore()};
+for(let i=0;i<900;i++){const y=R(n*.2,n*.46);mancha(R(0,n),y,R(20,90),R(3,12),['rgba(255,140,80,.5)','rgba(120,60,90,.45)','rgba(255,200,120,.45)'][i%3])}
+const sx=n*.74,sy=n*.47;mancha(sx,sy,260,120,'rgba(255,190,90,.95)');mancha(sx,sy,34,34,'rgba(255,255,230,1)');mancha(sx,sy,18,18,'rgba(255,255,255,1)')});
+ceu.repeat.set(1,1);obj(new T.SphereGeometry(1500,48,32),new T.MeshBasicMaterial({map:ceu,side:T.BackSide,fog:false}),0,0,0);cena.fog=new T.Fog(0xc98f86,120,900);
+const neve=tm(tex(512,(g,n)=>{ruidoTex('#cfd3e0',['#e6e8f2','#b9bfd4','#ffffff','#a7aec6','#f1dccd'],16000,3,3)(g,n);for(let i=0;i<260;i++){g.fillStyle=i%2?'rgba(110,120,160,.16)':'rgba(255,230,210,.2)';g.beginPath();g.ellipse(R(0,n),R(0,n),R(6,30),R(3,10),0,0,7);g.fill()}},40,120));
+obj(new T.PlaneGeometry(900,1400),neve,0,0,-500).rotation.x=-Math.PI/2;
+// morros de neve nas laterais
+for(let i=0;i<120;i++){const l=i%2?1:-1,o=obj(new T.SphereGeometry(1,16,10),neve,R(24,70)*l,-1,-R(5,480));o.scale.set(R(5,14),R(1.5,5),R(6,16))}
+// lago congelado ao fundo
+const lago=obj(new T.CircleGeometry(70,48),new T.MeshBasicMaterial({color:0xb98a93}),40,.03,-440);lago.rotation.x=-Math.PI/2;lago.scale.y=.5;
+// montanhas com pico nevado
+function monte(x,z,h,r,cor){const geo=new T.ConeGeometry(r,h,28,14),p=geo.attributes.position,cores=[],c=new T.Color();
+for(let i=0;i<p.count;i++){const y=p.getY(i)/h+.5,k=1+Math.sin(p.getX(i)*.07+p.getY(i)*.11)*.16+Math.sin(p.getZ(i)*.13)*.12;if(y<.98){p.setX(i,p.getX(i)*k);p.setZ(i,p.getZ(i)*k)}
+c.set(y+Math.sin(p.getX(i)*.09)*.09>.56?0xf0c4b4:cor).convertSRGBToLinear();cores.push(c.r,c.g,c.b)}
+geo.setAttribute('color',new T.Float32BufferAttribute(cores,3));geo.computeVertexNormals();obj(geo,new T.MeshLambertMaterial({vertexColors:true,fog:false}),x,h/2-6,z)}
+for(let i=0;i<16;i++)monte(-900+i*120+R(-40,40),-R(880,1000),R(100,230),R(150,230),[0x6a5578,0x584a70,0x7a5a74][i%3]);
+// pinheiros
+function pinho(){const c=document.createElement('canvas');c.width=256;c.height=512;const g=c.getContext('2d');g.fillStyle='#2a1c18';g.fillRect(121,300,14,212);
+for(let i=0;i<46;i++){const y=30+i*9.6,w=8+i*2.5+R(-10,10);for(const l of[-1,1])for(let k=0;k<w;k+=3){const x=128+l*k,q=y+k*.32+R(-4,4);g.strokeStyle=['#10261f','#17332a','#213f30','#0c1c19'][(i+k)%4];g.lineWidth=R(2,4);g.beginPath();g.moveTo(x,q);g.lineTo(x+l*R(4,12),q+R(4,16));g.stroke();if(R(0,1)<.34){g.fillStyle=R(0,1)<.3?'#f6cdb8':'#dfe3f0';g.fillRect(x-2,q-3,R(3,9),R(2,4))}}}
+const t=new T.CanvasTexture(c);t.anisotropy=8;return t}
+const arvores=[];for(let i=0;i<260;i++){const l=i%2?1:-1;arvores.push(i<110?[R(16,38)*l,-R(14,170),R(9,17)]:i<200?[R(20,75)*l,-R(150,520),R(9,17)]:[R(-90,90),-R(470,620),R(10,18)])}
+for(let v=0;v<3;v++){const m=new T.MeshBasicMaterial({map:pinho(),alphaTest:.45,side:T.DoubleSide});
+for(const giro of[0,1.57]){const inst=new T.InstancedMesh(new T.PlaneGeometry(.5,1),m,arvores.length/3|0),o=new T.Object3D();
+for(let i=0;i<inst.count;i++){const[x,z,h]=arvores[i*3+v];o.position.set(x,h/2-.3,z);o.scale.set(h,h,1);o.rotation.y=giro;o.updateMatrix();inst.setMatrixAt(i,o.matrix)}cena.add(inst)}}
+const madeira=tm(tex(128,(g,n)=>{ruidoTex('#9a7440',['#86622f','#ad8750'],900,14,2)(g,n);g.strokeStyle='#5c4020';g.lineWidth=10;g.strokeRect(0,0,n,n);for(let y=32;y<n;y+=32)g.fillRect(0,y,n,2)}));
+for(let i=0;i<34;i++){const x=R(17,25)*(i%2?1:-1),z=-R(15,320);if(i%5){bx(1.6,1,1.2,madeira,x,.5,z);if(i%3==0)bx(1.4,.9,1.1,madeira,x,1.45,z)}else obj(new T.CylinderGeometry(.5,.5,1.3,16),tm(null,{color:0x3d5560}),x,.65,z)}
+const bands=[];
+const alvoTex=tex(256,(g,n)=>{g.fillStyle='#f4f1e6';g.fillRect(0,0,n,n);const u=n/1.2;for(let k=10;k>0;k--){g.fillStyle=k%2?'#f4f1e6':'#c8201c';if(k==1)g.fillStyle='#c8201c';g.beginPath();g.arc(n/2,n/2,k*.05*u,0,7);g.fill()}g.strokeStyle='#222';g.strokeRect(1,1,n-2,n-2)});
+function placaAlvo(x,d){bx(1.34,1.34,.06,madeira,x,1.5,-d-.05);obj(new T.PlaneGeometry(1.2,1.2),new T.MeshBasicMaterial({map:alvoTex}),x,1.5,-d);for(const l of[-.5,.5])bx(.1,1,.1,madeira,x+l,.45,-d-.05);bx(1.5,.1,.5,madeira,x,.05,-d)}
+[[-13,70],[14,150],[-12,230],[7,270],[-4,320]].forEach(a=>placaAlvo(...a));
+D.forEach((d,i)=>{const x=X[i];placaAlvo(x,d);
+for(const s of[-1,1]){const px=x+s*Math.max(.9,d*.006);caixa(.04,2.4,.04,0xffffff,px,1.2,-d);
+const e=new T.Group();e.position.set(px,2.4,-d);cena.add(e);caixa(.35,.16,.02,0xff4500,0,0,0,e);bands.push(e)}});
+cena.add(new T.HemisphereLight(0xd8c4e8,0x6a6478,.8));const sol=new T.DirectionalLight(0xffa860,1);sol.position.set(3,1.2,-2);cena.add(sol);
+const rifle=new T.Group();cam.add(rifle);rifle.position.set(.035,-.085,-1.15);rifle.rotation.set(.05,.6,0);
+const lm=c=>new T.MeshLambertMaterial({color:c}),areia=lm(0xa8895a),preto=lm(0x1c1c1e),aco=lm(0x55585e),latao=lm(0xd4a83a),lente=lm(0x3a6ea8);
+function P(g,m,x,y,z,p=rifle){const o=new T.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o}
+const B=(w,h,d,m,x,y,z,p)=>P(new T.BoxGeometry(w,h,d),m,x,y,z,p),C=(r,l,m,x,y,z,p)=>{const o=P(new T.CylinderGeometry(r,r,l,20),m,x,y,z,p);o.rotation.x=Math.PI/2;return o};
+B(.045,.06,.24,areia,0,0,0);B(.05,.05,.3,areia,0,0,-.27);B(.02,.012,.52,preto,0,.035,-.12);
+for(let i=0;i<5;i++)B(.004,.016,.034,preto,-.026,0,-.16-i*.055);
+C(.011,.36,aco,0,0,-.6);C(.018,.075,preto,0,0,-.81);for(const z of[-.795,-.825])B(.04,.008,.01,aco,0,0,z);
+B(.03,.022,.2,areia,0,.012,.22);B(.025,.018,.19,areia,0,-.05,.21).rotation.x=.3;B(.045,.13,.028,preto,0,-.03,.33);B(.042,.028,.11,preto,0,.04,.23);
+B(.03,.095,.042,preto,0,-.072,.095).rotation.x=-.35;P(new T.TorusGeometry(.024,.004,8,20),preto,0,-.043,.035).rotation.y=Math.PI/2;B(.006,.024,.006,aco,0,-.04,.038);
+const carreg=new T.Group();rifle.add(carreg);B(.028,.095,.062,preto,0,-.072,-.055,carreg);
+C(.021,.2,preto,0,.085,0);C(.034,.085,preto,0,.085,-.135);C(.029,.065,preto,0,.085,.125);C(.026,.004,lente,0,.085,.159);
+P(new T.CylinderGeometry(.014,.014,.028,16),aco,0,.115,-.01);C(.013,.028,aco,.032,.085,-.01).rotation.set(0,0,Math.PI/2);for(const z of[-.065,.06])B(.022,.035,.016,aco,0,.054,z);
+const ferrolho=new T.Group();ferrolho.position.set(.024,.012,.07);ferrolho.rotation.z=-.5;rifle.add(ferrolho);B(.048,.01,.01,aco,.024,0,0,ferrolho);P(new T.SphereGeometry(.014,12,10),preto,.053,0,0,ferrolho);
+for(const l of[-1,1]){const p=P(new T.CylinderGeometry(.006,.006,.17,10),aco,l*.04,-.095,-.38);p.rotation.z=l*.4;B(.022,.01,.022,preto,l*.073,-.175,-.38)}
+const luva=lm(0x222428),manga=lm(0x3b4232);
+function braco(a,b,r,m){const va=new T.Vector3(...a),vb=new T.Vector3(...b),o=P(new T.CylinderGeometry(r*.8,r,va.distanceTo(vb),12),m,0,0,0);o.position.copy(va).add(vb).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),vb.sub(va).normalize());P(new T.SphereGeometry(r*.85,12,10),m,...b)}
+braco([-.09,-.2,.05],[-.015,-.055,-.24],.04,manga);braco([-.015,-.055,-.24],[.012,-.04,-.28],.028,luva);
+braco([.12,-.2,.42],[.03,-.085,.13],.045,manga);braco([.03,-.085,.13],[.008,-.05,.085],.028,luva);
+for(let i=0;i<4;i++)B(.05,.014,.016,luva,0,-.038,-.3+i*.02);
+const estojo=P(new T.CylinderGeometry(.006,.006,.05,10),latao,0,0,0);estojo.visible=false;
+const pivo=new T.Group(),vm=new T.Group();vm.rotation.y=Math.PI;cam.add(pivo);pivo.add(vm);let mixer=null,clipes={},acao=null,ultimo=0;
+function tocar(n,uma){if(!mixer||!clipes[n])return;if(acao)acao.stop();acao=mixer.clipAction(clipes[n]);acao.reset().setLoop(uma?T.LoopOnce:T.LoopRepeat);acao.clampWhenFinished=!!uma;acao.play()}
+const feito=new Set();cena.traverse(o=>{const m=o.material;if(!m||feito.has(m))return;feito.add(m);if(m.color)m.color.convertSRGBToLinear();if(m.map){m.map.encoding=T.sRGBEncoding;m.map.needsUpdate=true}m.needsUpdate=true});
+const estudio=new T.Scene();estudio.background=new T.Color(0x7a6a8c);for(const[c,x,y,z]of[[0xcfd8ff,0,8,0],[0xff9a4a,8,2,-4],[0xbfc4d8,0,-8,0]]){const q=new T.Mesh(new T.SphereGeometry(4,16,12),new T.MeshBasicMaterial({color:c}));q.position.set(x,y,z);estudio.add(q)}
+const ambiente=new T.PMREMGenerator(ren).fromScene(estudio,.04).texture;
+const flocos=new Float32Array(2400);for(let i=0;i<800;i++)flocos.set([R(-12,12),R(0,9),-R(1,26)],i*3);
+const geoN=new T.BufferGeometry();geoN.setAttribute('position',new T.BufferAttribute(flocos,3));cena.add(new T.Points(geoN,new T.PointsMaterial({color:0xffffff,size:.035,transparent:true,opacity:.85})));
+new T.GLTFLoader().load('rifle.glb',gl=>{gl.scene.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;const m=o.material;if(m.map)m.map.anisotropy=16;m.envMap=ambiente;m.envMapIntensity=1.3;m.needsUpdate=true});vm.add(gl.scene);rifle.visible=false;mixer=new T.AnimationMixer(gl.scene);for(const c of gl.animations)clipes[c.name.split('|')[1]]=c;tocar('SRifle_Idle');window.pronto3d=gl},undefined,()=>{msg='Não carregou o rifle.glb'});
+const luz=new T.PointLight(0xffffff,.7,4);luz.position.set(-.5,.4,.3);cam.add(luz);
+let foco=0,baseZ=-1,jx=0,jy=0,antes=0,W,H,sel=0,total=0,tiros=0,luneta=false,ajuda=true,ar=false,voando=false,base=2,vento=2,yaw=Math.atan2(7,100),pitch=0,coice=0,bala=5,pronto=true,anim=null,zoom=2.5,recorde=0,hist=[],msg='Toque em MIRA',audio;
+try{recorde=+localStorage.getItem('rec')||0}catch(e){}
+const g=$('c2').getContext('2d');
+function tam(){W=innerWidth;H=innerHeight;ren.setSize(W,H,false);$('c2').width=W;$('c2').height=H;cam.aspect=W/H;cam.updateProjectionMatrix();const h=W>H;rifle.position.set(h?.16:.035,h?-.15:-.1,h?-.72:-1.15);rifle.rotation.set(.04,h?.22:.55,0);baseZ=rifle.position.z;vm.position.set(h?.04:-.045,h?-.26:-.29,-.22)}
+addEventListener('resize',tam);tam();
+function usar(v){luneta=v;cam.fov=v?zoom:(W>H?50:55);cam.updateProjectionMatrix();rifle.visible=!v&&!mixer;vm.visible=!v;$('mira').textContent=v?'SAIR':'MIRA'}
+const desvio=d=>[vento*d*d*.0000015,-d*d*.00001];
+let ult=null;const c3=$('c2');
+c3.onpointerdown=e=>{ult=[e.pointerId,e.clientX,e.clientY];c3.setPointerCapture(e.pointerId)};
+c3.onpointermove=e=>{if(!ult||e.pointerId!=ult[0])return;const k=cam.fov*Math.PI/180/H*.6;yaw+=(ult[1]-e.clientX)*k;pitch+=(ult[2]-e.clientY)*k;ult=[e.pointerId,e.clientX,e.clientY]};
+c3.onpointerup=c3.onpointercancel=()=>ult=null;
+$('alvo').onclick=()=>{sel=(sel+1)%3;yaw=Math.atan2(-X[sel],D[sel]);pitch=0};
+$('ajuda').onclick=()=>ajuda=!ajuda;
+$('mira').onclick=()=>{if(!anim)usar(!luneta)};
+$('zoom').onclick=()=>{zoom=zoom==2.5?1.5:2.5;if(luneta)usar(true)};
+const jo=$('joy'),bola=jo.firstChild;
+function mover(e){const r=jo.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*2-1,y=(e.clientY-r.top)/r.height*2-1;const m=Math.max(1,Math.hypot(x,y));jx=x/m;jy=y/m;bola.style.transform=`translate(${jx*32}px,${jy*32}px)`}
+jo.onpointerdown=e=>{jo.setPointerCapture(e.pointerId);mover(e)};jo.onpointermove=e=>{if(jo.hasPointerCapture(e.pointerId))mover(e)};
+jo.onpointerup=jo.onpointercancel=()=>{jx=jy=0;bola.style.transform=''};
+$('ar').onpointerdown=()=>ar=true;$('ar').onpointerup=$('ar').onpointercancel=$('ar').onpointerleave=()=>ar=false;
+function ruido(dur,queda,vol,atraso=0){audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();
+const b=audio.createBuffer(1,audio.sampleRate*dur,audio.sampleRate),a=b.getChannelData(0);
+for(let i=0;i<a.length;i++)a[i]=R(-vol,vol)*Math.exp(-i/audio.sampleRate*queda);const s=audio.createBufferSource();s.buffer=b;s.connect(audio.destination);s.start(audio.currentTime+atraso)}
+$('ferro').onclick=()=>{if(anim||voando)return;if(pronto&&bala){msg='Arma já está pronta';return}
+const volta=luneta,troca=!bala;usar(false);anim={t0:performance.now(),dur:troca?4750:1700,troca,volta};tocar(troca?'SRifle_Reload_Full':'SRifle_Shot_nosight',true);
+const d=troca?1.1:0;if(troca){ruido(.08,60,.3,.3);ruido(.1,50,.4,1.1)}ruido(.06,80,.3,d+.2);ruido(.08,60,.35,d+.7);msg=troca?'Trocando carregador...':'Ciclando o ferrolho...'};
+$('mag').onclick=()=>{if(anim||voando)return;bala=0;$('ferro').onclick()};
+$('fogo').onclick=()=>{if(voando||anim)return;if(!luneta){msg='Abra a MIRA para atirar';return}
+if(!bala||!pronto){msg=bala?'Puxe o FERROLHO':'Sem munição: RECARREGAR';ruido(.04,120,.2);return}
+if(tiros>=10){tiros=0;total=0;hist=[]}
+voando=true;pronto=false;bala--;tiros++;ruido(.7,10,.7);const v=cam.getWorldDirection(new T.Vector3());let best;
+D.forEach((d,i)=>{const k=d/-v.z,[a,b]=desvio(d),x=v.x*k+a,y=1.5+v.y*k+b,e=Math.hypot(x-X[i],y-1.5);if(!best||e<best.e)best={e,x,y,d,i}});
+coice=.007;msg='Tiro no ar...';
+setTimeout(()=>{const p=Math.max(0,10-Math.floor(best.e/.05)),dx=Math.round((best.x-X[best.i])*100),dy=Math.round((best.y-1.5)*100);total+=p;hist.push(p);
+msg=(p==10?'NA MOSCA! ':p?'Acertou! ':'Errou. ')+p+' pontos\nImpacto: '+Math.abs(dx)+' cm '+(dx<0?'esq.':'dir.')+', '+Math.abs(dy)+' cm '+(dy<0?'baixo':'alto');
+if(tiros==10){if(total>recorde){recorde=total;try{localStorage.setItem('rec',recorde)}catch(e){}}msg+='\nFIM DA PROVA: '+total+'/100'}
+const f=cil(.05,.05,.02,0xffee00,best.x,best.y,-best.d+.15);f.rotation.x=Math.PI/2;setTimeout(()=>cena.remove(f),4000);base=R(-5,5);voando=false;setTimeout(()=>{if(!pronto&&!anim)$('ferro').onclick()},900)},best.d*2)};
+function quadro(ms){requestAnimationFrame(quadro);const t=ms/1000;
+vento=base+Math.sin(t*.8)*1.2+Math.sin(t*2.1)*.3;coice*=.9;rifle.position.z=baseZ+coice*10;foco+=((anim?1:0)-foco)*.09;const hz=W>H;pivo.position.set((hz?.02:0)*(1-foco),-.08+foco*.04,-.32-foco*(hz?.14:.5)+coice*6);pivo.rotation.y=-1.3*foco;vm.position.set(-.065,-.16,.2);if(!luneta){cam.fov=hz?50:55;cam.updateProjectionMatrix()}$('bts').style.opacity=1-foco*.75;
+if(anim){const p=Math.min(1,(performance.now()-anim.t0)/anim.dur),s=(a,b)=>Math.min(1,Math.max(0,(p-a)/(b-a)));let q=p;
+if(anim.troca){carreg.position.y=-.18*(s(0,.2)-s(.3,.5));carreg.visible=!(p>.2&&p<.3);q=s(.5,1)}
+const f=(a,b)=>Math.min(1,Math.max(0,(q-a)/(b-a)));ferrolho.rotation.z=-.5+1.2*(f(0,.25)-f(.75,1));ferrolho.position.z=.07+.09*(f(.25,.5)-f(.5,.75));
+const e=f(.4,.8);estojo.visible=!anim.troca&&e>0&&e<1;estojo.position.set(.03+e*.15,.02+Math.sin(e*3.14)*.08,.02+e*.05);estojo.rotation.z=e*12;
+if(anim.troca)msg=p<.35?'Tirando o carregador...':p<.65?'Colocando o carregador...':'Puxando o ferrolho...';
+if(p>=1){if(anim.troca)bala=5;pronto=true;const v=anim.volta;anim=null;tocar('SRifle_Idle');msg='Pronto para atirar';usar(v)}}
+$('ferro').textContent=bala?'FERROLHO':'RECARREGAR';
+const dt=Math.min(.05,t-antes);antes=t;const vel=cam.fov*Math.PI/180*.35*dt;yaw-=jx*vel;pitch-=jy*vel;const s=luneta&&!ar?.0006:0;cam.rotation.set(pitch+Math.sin(t*2.2)*s*.6+coice,yaw+Math.sin(t*1.1)*s,0);
+for(const e of bands){const l=Math.sign(vento);e.rotation.z=-l*(80-Math.min(Math.abs(vento),6)*12)*Math.PI/180;e.children[0].position.x=.18*l}
+if(mixer)mixer.update(Math.min(.05,(ms-ultimo)/1000));ultimo=ms;for(let i=0;i<2400;i+=3){flocos[i+1]-=.012;flocos[i]+=vento*.002;if(flocos[i+1]<0){flocos[i+1]=9;flocos[i]=R(-12,12)}}geoN.attributes.position.needsUpdate=true;ren.render(cena,cam);g.clearRect(0,0,W,H);const cx=W/2,cy=H/2,px=H*.5/Math.tan(cam.fov*Math.PI/360)*.001,d=D[sel];
+if(luneta){const r=Math.min(W,H)*.47;g.fillStyle='#000';g.beginPath();g.rect(0,0,W,H);g.moveTo(cx+r,cy);g.arc(cx,cy,r,0,Math.PI*2);g.fill('evenodd');
+g.strokeStyle='#000';g.lineWidth=1.5;g.beginPath();g.moveTo(cx-r,cy);g.lineTo(cx+r,cy);g.moveTo(cx,cy-r);g.lineTo(cx,cy+r);
+for(let i=1;i<8;i++){for(const l of[-1,1]){g.moveTo(cx+l*i*px,cy-6);g.lineTo(cx+l*i*px,cy+6)}g.moveTo(cx-9,cy+i*px);g.lineTo(cx+9,cy+i*px)}g.stroke();
+g.fillStyle='#c00';g.font='11px sans-serif';for(let i=1;i<6;i++)g.fillText(i,cx+12,cy+i*px+4);
+if(ajuda){const[a,b]=desvio(d);g.fillStyle='#0f0';g.beginPath();g.arc(cx+a/(d*.001)*px,cy-b/(d*.001)*px,4,0,7);g.fill()}}
+g.fillStyle='rgba(12,30,60,.85)';g.fillRect(W-128,8,120,62);g.fillStyle='#fff';g.fillRect(W-112,27,66,5);g.fillRect(W-62,24,30,11);g.fillRect(W-38,28,18,12);g.fillRect(W-82,17,32,6);g.fillRect(W-58,34,7,12);
+g.textAlign='center';g.font='bold 18px sans-serif';g.fillText(bala+' / 5',W-68,62);g.textAlign='left';
+const wx=W>H?W-182:W-54,wy=W>H?54:124;g.fillStyle='#000a';g.beginPath();g.arc(wx,wy,46,0,7);g.fill();
+const c=Math.max(-32,Math.min(32,vento*5.5)),l=Math.sign(c)*9;g.strokeStyle=g.fillStyle=Math.abs(vento)>3?'#f64':'#6f6';g.lineWidth=4;g.beginPath();g.moveTo(wx-c,wy);g.lineTo(wx+c,wy);g.moveTo(wx+c-l,wy-7);g.lineTo(wx+c,wy);g.lineTo(wx+c-l,wy+7);g.stroke();
+g.textAlign='center';g.font='bold 13px sans-serif';g.fillText('VENTO',wx,wy-18);g.fillText(Math.abs(vento).toFixed(1)+' m/s',wx,wy+28);g.textAlign='left';
+if(!luneta){const bx0=W/2,esc=3;g.save();g.beginPath();g.rect(bx0-100,14,200,30);g.clip();g.textAlign='center';g.font='bold 11px sans-serif';g.fillStyle='#fff';const az=((-yaw*180/Math.PI)%360+360)%360;for(let a=0;a<360;a+=15){const dif=((a-az+540)%360)-180;g.fillText({0:'N',90:'L',180:'S',270:'O'}[a]??a,bx0+dif*esc,34)}g.restore();g.fillStyle='#ffb040';g.fillRect(bx0-1,14,2,8)}
+const lado=vento>0?'direita':'esquerda';
+$('info').textContent=`Tiro ${tiros}/10  Pontos: ${total}  Recorde: ${recorde}\nDistância: ${d} m\nAlvo ${(d*.01).toFixed(1)} marcas abaixo\ne ${(Math.abs(vento)*d*.0015).toFixed(1)} à ${lado}\nÚltimos: ${hist.slice(-5).join(' · ')||'-'}\n${msg}`}
+requestAnimationFrame(quadro);
+window.dbg={vm,cam,T,get mixer(){return mixer},tocar};
+</script></body></html>
